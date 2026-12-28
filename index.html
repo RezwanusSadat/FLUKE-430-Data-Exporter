@@ -752,10 +752,11 @@ function charts(s){const out=[],sel=cols(),sr=sers(),push=c=>out.push({u:c.toDat
     stack('Energy per interval',[['Active (Wh)',CLR.hi],['Apparent (VAh)',CLR.lo]],['L1','L2','L3','A','B','C','AB','BC','CA','Total'].filter(p=>{const j=ix('Active Power '+p+' (');return j>=0&&has(j)}).map(p=>[p,[e(ix('Active Power '+p+' ('),CLR.hi),e(ix('Apparent Power '+p+' ('),CLR.lo)]]))}
   for(const t of ['V','A']){const H=sel.filter(j=>COLS[j].name.startsWith(t+' Harmonic')&&has(j));if(!H.length)continue;
     const ph=[...new Set(H.map(j=>COLS[j].name.split(' ')[3]))],c=sheet((t==='V'?'Voltage':'Current')+' harmonics (% of fundamental)',60+ph.length*140,[['Avg',CLR.b],['Max',CLR.hi]]),x=c.x;
-    ph.forEach((p,i)=>{const bars=[['THD',ix('THD '+t+' '+p+' ')],...H.filter(j=>COLS[j].name.split(' ')[3]===p).map(j=>[COLS[j].name.split(' ')[2],j])].map(([l,j])=>[l,j>=0&&has(j)]);
-      const y=45+i*140,top=Math.max(1,...bars.map(q=>q[1]?q[1][2]:0))*1.1;x.strokeStyle='#000';x.lineWidth=1;x.strokeRect(80,y,1040,105);x.fillStyle='#000';x.fillText(p,30,y+55);x.fillText(top.toFixed(1),36,y+10);x.fillText('0',60,y+105);
-      bars.forEach(([l,a],n)=>{const bx=110+n*145;x.fillStyle='#000';x.fillText(l,bx+25,y+120);if(!a)return;const hy=v=>y+105-v/top*105;x.fillStyle=CLR.b;x.fillRect(bx,hy(a[1]),70,y+105-hy(a[1]));x.fillText(a[1].toFixed(2),bx+76,y+100);
-        x.fillStyle=CLR.hi;x.beginPath();x.moveTo(bx+35,hy(a[2]));x.lineTo(bx+29,hy(a[2])-9);x.lineTo(bx+41,hy(a[2])-9);x.fill()})});push(c.cv)}
+    ph.forEach((p,i)=>{const bars=[['THD',ix('THD '+t+' '+p+' ')],...H.filter(j=>COLS[j].name.split(' ')[3]===p&&has(j)&&+COLS[j].name.split(' ')[2]>=1&&+COLS[j].name.split(' ')[2]<=9).sort((a,b)=>COLS[a].name.split(' ')[2]-COLS[b].name.split(' ')[2]).map(j=>[COLS[j].name.split(' ')[2],j])].map(([l,j])=>[l,j>=0&&has(j)]);
+      const y=45+i*140,top=Math.max(1,...bars.filter(q=>q[1]&&q[0]!=='1').map(q=>q[1][1]))*1.6,step=1040/bars.length,bw=Math.min(70,step*.45);x.strokeStyle='#000';x.lineWidth=1;x.strokeRect(80,y,1040,105);x.fillStyle='#000';x.fillText(p,30,y+55);x.fillText(top.toFixed(1),36,y+10);x.fillText('0',60,y+105);
+      bars.forEach(([l,a],n)=>{const bx=80+n*step+(step-bw)/2-14;x.fillStyle='#000';x.textAlign='center';x.fillText(l,bx+bw/2,y+120);x.textAlign='left';if(!a)return;const hy=v=>y+105-Math.min(v,top)/top*105;
+        x.fillStyle=CLR.b;x.fillRect(bx,hy(a[1]),bw,y+105-hy(a[1]));x.fillText(a[1].toFixed(2),bx+bw+4,y+100);
+        const m=Math.max(y+9,hy(a[2]));x.fillStyle=CLR.hi;x.beginPath();x.moveTo(bx+bw/2,m);x.lineTo(bx+bw/2-6,m-9);x.lineTo(bx+bw/2+6,m-9);x.fill();if(a[2]>top)x.fillText(a[2].toFixed(1),bx+bw/2+9,m)})});push(c.cv)}
   return out}
 function save(data,name,type){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data],{type}));a.download=name;a.click()}
 const sn=s=>{const x=v=>v.replace(/[*?:\\/\[\]<>']/g,'-'),n=x(s.name).slice(0,20),l=x(s.label).slice(0,Math.max(0,21-n.length));return l?l+' - '+n:n};
