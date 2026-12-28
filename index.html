@@ -28,13 +28,18 @@ header a{float:right;color:var(--y);font-weight:700;text-decoration:none}
 #step1{background:#fff;color:var(--d);border-radius:10px;padding:14px 16px;border-top:5px solid var(--y)}.tw{max-height:55vh;overflow:auto}td{padding:8px 6px}
 #step1 button,#back{font:600 14px inherit;padding:8px 16px;cursor:pointer;border:2px solid var(--d);border-radius:6px;background:#fff;color:var(--d)}#step1 #next{background:var(--y);margin-top:12px}#next:disabled{opacity:.5}#back{width:100%;margin-bottom:10px}
 body{animation:none;background:#171d24}#splash{background:linear-gradient(#1d252e,#141a20)}#scope{height:140px}#splash h2{font-weight:600;letter-spacing:.5px}#go{background:transparent;color:#f1d27a;border:1.5px solid #f1d27a}
+#ask{position:fixed;inset:0;z-index:8;background:#000a;display:flex;align-items:center;justify-content:center}#ask>div{background:#fff;color:#23282d;max-width:460px;margin:16px;padding:20px 24px;border-radius:10px;border-top:6px solid #ffc20e}#ask button{font:600 15px inherit;padding:9px 26px;margin-right:8px;border:2px solid #23282d;border-radius:6px;background:#fff;cursor:pointer}#ask #teach{background:#ffc20e}#askerr{color:#a33}.h{color:#667079;font-size:13px}button.pick{font:600 14px inherit;border:0}
 </style>
 <div id="splash"><canvas id="scope"></canvas><h2>Fluke 434 II Data Studio</h2><p>Three phases in, a clean report out</p><button id="go">Start</button></div>
 <header><a href="https://www.ben-sol.net/" target="_blank" rel="noopener">Benchmark Solutions</a><h1>Fluke 434 II trend exporter</h1><p>SD card data to Excel and PDF, processed on this computer</p></header>
 <main><div id="drop"><h2>Drop the SD card zip here</h2><label class="pick">Choose SD card folder<input type="file" id="dir" webkitdirectory></label><label class="pick">Choose zip file<input type="file" id="zip" accept=".zip"></label></div>
 <p id="msg" role="status">Choose the folder or zip that contains FLUKE/DATA.</p><p id="skip"></p>
+<p><button type="button" class="pick" id="ls">Save learned types</button><button type="button" class="pick" id="pub">Publish to GitHub</button><label class="pick">Load learned types<input type="file" id="ll" accept=".json"></label></p>
+<details><summary>Online sharing</summary><p><label>Server address <input type="url" id="server" size="44" placeholder="https://name.workers.dev"></label> <label>Team password <input type="password" id="pw"></label> <button type="button" class="pick" id="sharenow">Share now</button></p></details>
+<p id="repobox" hidden><label>GitHub repository address <input type="url" id="repo" size="48" placeholder="https://github.com/your-name/your-repo"></label></p>
+<div id="ask" role="dialog" aria-modal="true" aria-labelledby="askwhy" hidden><div><p id="askwhy"></p><p class="h">Export it from Power Log with All parameters and Max, Avg, Min, saved as text.</p><input type="file" id="exp" accept=".txt,.fpqo" multiple hidden><button id="teach">Now</button><button id="later">Not now</button><p id="askerr" role="status"></p></div></div>
 <div id="step1" hidden><p><button id="fa">Select all</button> <button id="fn">Clear</button></p><div class="tw"><table><thead><tr><th></th><th>Measurement</th><th>Date</th><th>Time</th><th>Records</th></tr></thead><tbody id="files"></tbody></table></div><button id="next"></button></div>
-<div id="out" hidden><div id="sel"><b>Parameters</b> <button id="all">All</button><button id="none">None</button><div id="cats"></div><b>Series</b> <label><input type="checkbox" name="ser" value="hi" >Max</label><label><input type="checkbox" name="ser" value="v" checked>Avg</label><label><input type="checkbox" name="ser" value="lo" >Min</label> <label><input type="checkbox" id="gr">Include graphs in Excel and PDF</label></div><aside><button id="back">Back to file list</button><ul id="list"></ul><div class="act"><button id="xl">Download Excel</button><button id="pd">Download PDF report</button></div></aside>
+<div id="out" hidden><div id="sel"><b>Parameters</b> <button id="all">All</button><button id="none">None</button><div id="cats"></div><b>Series</b> <label><input type="checkbox" name="ser" value="hi" >Max</label><label><input type="checkbox" name="ser" value="v" checked>Avg</label><label><input type="checkbox" name="ser" value="lo" >Min</label> <label><input type="checkbox" id="gr">Include graphs in Excel and PDF</label></div><aside><button id="back">Back to file list</button><ul id="list"></ul><div class="act"><button id="xl">Download Excel</button><button id="pd">Download PDF report</button><button id="teachany">Teach from export</button></div></aside>
 <section><h3 id="vt"></h3><div id="kpi"></div><div id="graphs"></div></section></div></main>
 <script>/*!
 
@@ -540,6 +545,51 @@ function plausible(rows){const col=re=>COLS.map((c,j)=>re.test(c.name)?j:-1).fil
   if(PF!==undefined&&share(v=>v[PF]===null?null:Math.abs(v[PF])<=1.001)<.99)return false;
   if(P!==undefined&&S!==undefined&&share(v=>v[P]===null||v[S]===null?null:Math.abs(v[P])<=Math.abs(v[S])*1.03+1)<.98)return false;
   return true}
+// ---- learning a new recording type from a Power Log text export ----
+function signature(setup,L){const d=new DataView(setup.buffer,setup.byteOffset,setup.byteLength),ids=[];
+  for(let o=1004;o+8<=setup.length;o+=8){const i=d.getUint32(o,true),s=d.getUint32(o+4,true);if(!i||i>400||s>200)break;ids.push(i+'.'+s)}
+  return 's'+L+'-'+d.getUint16(632,true)+'-'+ids.join('_')}
+const LEARNED={};
+function register(sig,map){LEARNED[sig]=map;for(const n in map){const[name,g]=label(n);let c=COLS.find(x=>x.name===name);
+  if(!c){c={name,ch:{},g,cat:g.replace(/ \(.*\)/,'').replace(/(harmonic) \d+/,'$1s')};COLS.push(c)}c.ch[sig]=map[n]}}
+function learn(idx,parts,setup,text){
+  const T=text.replace(/\ufeff/g,'').trim().split(/\r?\n/).map(l=>l.split('\t').map(x=>x.trim().replace(/\s+/g,' '))),H=T[0];
+  const n=info(idx).n,len=parts.reduce((s,p)=>s+p.length-4,0),all=new Uint8Array(len);let o=0;parts.forEach(p=>{all.set(p.subarray(4),o);o+=p.length-4});
+  const L=len/n/8,v=new DataView(all.buffer),raw=(r,c,k)=>v.getInt16(r*L*8+c*8+k*2,true);
+  const d=new DataView(idx.buffer,idx.byteOffset,idx.byteLength),times=[];
+  for(let p=4;p+20<=idx.length&&d.getUint16(p,true)!==0xffff;p+=20){const c=d.getUint16(p+2,true),a=EPOCH+d.getUint32(p+4,true)*1000+d.getUint16(p+8,true),b=EPOCH+d.getUint32(p+12,true)*1000+d.getUint16(p+16,true);for(let i=0;i<c;i++)times.push(a+(c>1?i*(b-a)/(c-1):0))}
+  const stamp=r=>{const m=(r[0]+' '+r[1]).match(/(\d+)-(\w{3})-(\d+) (\d+):(\d+):(\d+) ?([AP]M)?\.?(\d*)/);if(!m)return NaN;let h=+m[4];if(m[7])h=h%12+(m[7]==='PM'?12:0);
+    return Date.UTC(2000+ +m[3],'JanFebMarAprMayJunJulAugSepOctNovDec'.indexOf(m[2])/3,+m[1],h,+m[5],+m[6],+(m[8]||0))};
+  const t0=stamp(T[1]);let start=times.findIndex(t=>Math.abs(t-t0)<600);
+  if(start<0)throw Error('this export does not belong to this measurement (start time not found), or its date format is different');
+  const rows=Math.min(T.length-1,n-start,600),s=new DataView(setup.buffer,setup.byteOffset,setup.byteLength);
+  const pt=s.getUint16(532,true)||1,U=s.getFloat32(508,true),vg=(U>=600?.05:U>=300?.02:.01)*pt,F=s.getFloat32(2204,true);
+  const [ig,io]=s.getUint16(632,true)===3?[1,30000]:[.1,3000];
+  const K=[.3,.6,1.5,3,6,15,30,60,150,300,600,1500,3000,6000,15000,30000],map={},used={},miss=[],ks={};let last=-1;
+  H.forEach((h,col)=>{if(!h.endsWith(' Avg')||/Energy|^Wh |Half/.test(h))return;const name=h.slice(0,-4);
+    const power=/^(Active|Apparent|Reactive|Loss|W Fund|VA Fund|Harmonic Power)/.test(name),total=/Total$/.test(name)||/^Loss/.test(name);
+    const series=[[col,2],[H.indexOf(name+' Max'),1],[H.indexOf(name+' Min'),0]].filter(q=>q[0]>=0);
+    const Y=series.map(([c])=>{const y=[];for(let r=0;r<rows;r++){let x=parseFloat(T[r+1][c]);if(x===327.67||x===6276.7||!(Math.abs(x)<9e5))x=null;else if(power)x/=1000;y.push(x)}return y});
+    if(!Y[0].some(x=>x!==null))return;
+    let cand;
+    if(/^Vrms/.test(name))cand=[['V',vg,U*pt],...[.01,.02,.05].map(g=>['X',g*pt,U*pt])];
+    else if(/^Current (?!Crest)/.test(name))cand=[['I',ig,io],['X',.1,3000],['X',1,30000],['X',10,300000],['X',.01,300]];
+    else if(/^Freq/.test(name))cand=[['F',.001,F]];
+    else if(power)cand=K.map(k=>[total?'P':'p',(total?k:k/3)/1000,0]);
+    else if(/^(THD|Volts Harm|Amps Harm|K-Factor|Unbalance|Power Factor|Cos|DPF)/.test(name))cand=[['R',.01,0]];
+    else cand=[.01,.1,1,2,.1*pt,pt].map(g=>['X',g,0]);
+    let best=null;
+    for(const[code,a,z]of cand){const tol=Math.max(power?1e-5:.011,.6*a)+1e-9;
+      for(let c=0;c<L;c++){let ok=0,tot=0;
+        for(let q=0;q<series.length&&tot-ok<=rows*.03;q++){const y=Y[q],slot=series[q][1];for(let r=0;r<rows;r++){if(y[r]===null)continue;tot++;const x=raw(start+r,c,slot);if(x!==32767&&Math.abs(x*a+z-y[r])<=tol)ok++;else if(tot-ok>rows*.03)break}}
+        if(!tot||ok/tot<.98)continue;
+        const key=(used[c]||0)*1e4+Math.abs(c-last-1)-(ok/tot)*.5;
+        if(!best||key<best.key)best={key,c,code,a,z}}}
+    if(!best){miss.push(name);return}
+    used[best.c]=1;last=best.c;map[name]=best.code==='X'?[best.c,'X',best.a,best.z]:[best.c,best.code]});
+  const got=Object.keys(map).length;
+  if(!Object.keys(map).some(k=>/^Vrms/.test(k))||got<(got+miss.length)*.6)throw Error('the export does not match this recording well enough ('+got+' of '+(got+miss.length)+' columns)');
+  return{sig:signature(setup,L),map,got,miss}}
 function decode(idx,parts,setup,maxRows=20000,skip=0){
   const d=new DataView(idx.buffer,idx.byteOffset,idx.byteLength),seg=[];
   const time=o=>EPOCH+d.getUint32(o,true)*1000+d.getUint16(o+4,true);
@@ -550,12 +600,13 @@ function decode(idx,parts,setup,maxRows=20000,skip=0){
   const rec=len/n,L=rec/8;
     if(!setup)throw Error('SETUP.BIN missing');
   let key=L,partial=false;
-  if(L!==88&&L!==106&&!MAPS[L]){const h=new DataView(setup.buffer,setup.byteOffset,setup.byteLength),list=REF.filter(q=>q[1]===h.getUint16(632,true)&&q[2]===h.getUint32(1004,true)&&L>=q[3]),q=list[skip];if(skip<0)q=null;
+  const sig=signature(setup,L);
+  if(LEARNED[sig])key=sig;else if(L!==88&&L!==106&&!MAPS[L]){const h=new DataView(setup.buffer,setup.byteOffset,setup.byteLength),list=REF.filter(q=>q[1]===h.getUint16(632,true)&&q[2]===h.getUint32(1004,true)&&L>=q[3]),q=list[skip];if(skip<0)q=null;
     if(skip===0&&h.getUint16(632,true)===4&&h.getUint32(1004,true)===112&&L>=58){key='q106';partial=true}else{if(!q)throw Error('new recording type ('+L+' values per record), send one Power Log export of it');key='p'+q[0];partial=true}}
   const s=new DataView(setup.buffer,setup.byteOffset,setup.byteLength);
   // nominal voltage and frequency are the zero points of those channels
   const off={u:s.getFloat32(508,true),f:s.getFloat32(2204,true),i:3000,0:0};
-  const known=!!MAPS[key];
+  const known=!!(MAPS[key]||LEARNED[key]);
   // large clamp range uses a different current step and zero point
   const [ig,io]=known&&s.getUint16(632,true)===3?[1,30000]:[.1,3000];
   const pt=s.getUint16(532,true)||1,vg=(off.u>=600?.05:off.u>=300?.02:.01)*pt;off.u*=pt;
@@ -572,7 +623,7 @@ function decode(idx,parts,setup,maxRows=20000,skip=0){
   const k=sum&&est>0?[.3,.6,1.5,3,6,15,30,60,150,300,600,1500,3000,6000,15000,30000].reduce((p,q)=>Math.abs(Math.log(q*sum/est))<Math.abs(Math.log(p*sum/est))?q:p):null;
   const get=(r,slot)=>COLS.map(c=>{const m=c.ch[key];if(m==null)return null;const arr=Array.isArray(m),x=raw(r,arr?m[0]:m,slot);if(x===BAD)return null;if(slot===0&&L===194&&/^Loss/.test(c.name))return null;
     let t,a,z=0;
-    if(arr){t=m[1];if(t==='V'){a=vg;z=off.u}else if(t==='I'){a=ig;z=io}else if(t==='F'){a=.001;z=off.f}else if(t==='R')a=.01;else if(t==='L')a=/Voltage/.test(c.name)?m[2]*pt:m[2];else{if(k===null)return null;a=(t==='P'?k:k/3)/1000}}
+    if(arr){t=m[1];if(t==='V'){a=vg;z=off.u}else if(t==='I'){a=ig;z=io}else if(t==='F'){a=.001;z=off.f}else if(t==='R')a=.01;else if(t==='X'){a=m[2];z=m[3]}else if(t==='L')a=/Voltage/.test(c.name)?m[2]*pt:m[2];else{if(k===null)return null;a=(t==='P'?k:k/3)/1000}}
     else if(c.a){a=c.b==='u'?vg:c.a;z=off[c.b]}else{if(k===null)return null;a=k/1000/(/L[123] \(/.test(c.name)?3:1)}
     return+(x*a+z).toFixed(3)});
   // very long recordings are grouped so the browser can hold them
@@ -595,7 +646,7 @@ function events(parts,setup){
       if(t===11||t===10&&!dur)type='Interruption (detail '+(code&0x2000?'down':'up')+')';
       out.push({t:new Date(a),type,phase:PH[(code>>6)&3],dur,value:+d.getFloat32(o+20,true).toFixed(3)})}}
   return out.sort((x,y)=>x.t-y.t)}
-if(typeof module!=='undefined')module.exports={decode,COLS,events};
+if(typeof module!=='undefined')module.exports={learn,register,MAPS,decode,COLS,events};
 </script>
 <script>const $=s=>document.querySelector(s);let S=[];
 const msg=t=>$('#msg').textContent=t;
@@ -620,14 +671,16 @@ async function load(files){
   count();
 }
 const count=()=>{const n=on('[name=file]').length;$('#next').textContent=n?`Continue with ${n} selected`:'Select measurements to continue';$('#next').disabled=!n};
-async function open2(){const ids=on('[name=file]');$('#next').disabled=true;S=[];const skip=[];
+async function open2(){const ids=on('[name=file]'),todo=[];$('#next').disabled=true;S=[];const skip=[];
   for(const [k,i] of ids.entries()){const m=M[i];msg(`Reading ${k+1} of ${ids.length}: ${m.name}…`);
     try{const g=m.g,parts=[];for(const n of Object.keys(g).filter(n=>n.endsWith('DAT')).sort())parts.push(await g[n]());
       const st=await g['SETUP.BIN'](),ev=[];for(const n of Object.keys(g).filter(n=>n.startsWith('EVT')).sort())ev.push(await g[n]());
       S.push({name:m.name,label:'',events:events(ev,st),...decode(await g['TRD.IDX'](),parts,st)})}
-    catch(e){skip.push(m.name+': '+e.message)}
+    catch(e){skip.push(m.name+': '+e.message);todo.push({m,why:e.message})}
+    if(S.length&&S[S.length-1].name===m.name&&S[S.length-1].partial)todo.push({m,why:'only the main values could be read'});
     await new Promise(r=>setTimeout(r))}
   count();const note=[];if(skip.length)note.push('Skipped: '+skip.join('; '));const pt=S.filter(s=>s.partial);if(pt.length)note.push('Partly read: voltage, current, power, PF, frequency etc. are shown, but harmonics and any extra values were NOT read. Check once against Power Log: '+pt.map(s=>s.name).join(', '));const lg=S.filter(s=>s.records>s.rows.length);if(lg.length)note.push('Long recordings shown as interval averages: '+lg.map(s=>s.name+' ('+s.records+' records)').join(', '));$('#skip').textContent=note.join(' | ');
+  if(todo.length)ask(todo[0]);
   if(!S.length)return msg('None of the selected measurements could be read.');
   $('#step1').hidden=$('#drop').hidden=true;$('#out').hidden=false;msg('Step 2 of 2: choose parameters, then download.');
   chips();
@@ -653,11 +706,10 @@ const title=s=>s.name+(s.label?' - '+s.label:'');
 function stat(s,j){const g=k=>s.rows.map(r=>r[k][j]).filter(x=>x!==null),a=g('v');if(!a.length)return null;
   return[Math.min(...g('lo'),...a),a.reduce((p,q)=>p+q,0)/a.length,Math.max(...g('hi'),...a)].map(x=>+x.toFixed(3))}
 const P=COLS.findIndex(c=>c.name.startsWith('Active Power Total'));
-const cats=[...new Set(COLS.map(c=>c.cat))];
 const on=q=>[...document.querySelectorAll(q+':checked')].map(e=>e.value);
 const cols=()=>{const k=on('[name=cat]');return COLS.map((c,j)=>j).filter(j=>k.includes(COLS[j].cat))};
 const SER={hi:'Max',v:'Avg',lo:'Min'},sers=()=>on('[name=ser]');
-function chips(){$('#cats').innerHTML=cats.map(k=>{const has=S.some(s=>COLS.some((c,j)=>c.cat===k&&stat(s,j)));return`<label><input type="checkbox" name="cat" value="${k}" ${has?(/harm|K-f/i.test(k)?'':'checked'):'disabled'}>${k}</label>`}).join('')}
+function chips(){const cats=[...new Set(COLS.filter(c=>S.some(s=>s.rows.length)).map(c=>c.cat))];$('#cats').innerHTML=cats.map(k=>{const has=S.some(s=>COLS.some((c,j)=>c.cat===k&&stat(s,j)));return`<label><input type="checkbox" name="cat" value="${k}" ${has?(/harm|K-f/i.test(k)?'':'checked'):'disabled'}>${k}</label>`}).join('')}
 const kwh=s=>{const a=stat(s,P);return a?+(a[1]*s.rows.filter(r=>r.v[P]!==null).length*s.step/3600).toFixed(3):''};
 const CLR={hi:'#d40000',lo:'#008000',v:'#000',b:'#1f4fd8',o:'#e07b00',p:'#800080',g:'#777'};
 const ix=n=>COLS.findIndex(c=>c.name.startsWith(n));
@@ -745,4 +797,53 @@ $('#all').onclick=$('#none').onclick=e=>{document.querySelectorAll('[name=cat]:e
 const sc=$('#scope'),g=sc.getContext('2d');let ph=0;
 (function wave(){if(!$('#splash'))return;sc.width=sc.clientWidth;sc.height=140;['#c9857a','#d9bd6a','#7ea3c4'].forEach((c,i)=>{g.strokeStyle=c;g.lineWidth=1.5;g.beginPath();for(let x=0;x<=sc.width;x+=4){const y=70+45*Math.sin(x/110-ph-i*2.094)*Math.sin(Math.PI*x/sc.width);x?g.lineTo(x,y):g.moveTo(x,y)}g.stroke()});if(!matchMedia('(prefers-reduced-motion:reduce)').matches)ph+=.015;requestAnimationFrame(wave)})();
 $('#go').onclick=()=>$('#splash').remove();
+
+// ---- teach the app a new recording type ----
+const STORE='fluke434learn';
+const keep=()=>{try{localStorage.setItem(STORE,JSON.stringify(LEARNED))}catch(e){}};
+try{const o=JSON.parse(localStorage.getItem(STORE)||'{}');for(const k in o)register(k,o[k])}catch(e){}
+let target=null;
+function ask(t){target=t.m;$('#askwhy').textContent=t.m.name+': '+t.why+'. Do you want to teach the app with its Power Log export?';$('#askerr').textContent='';$('#ask').hidden=false}
+$('#later').onclick=()=>$('#ask').hidden=true;
+$('#teach').onclick=()=>$('#exp').click();
+$('#exp').onchange=async e=>{const files=[...e.target.files];e.target.value='';
+  const f=files.find(f=>/\.txt$/i.test(f.name));
+  if(!f)return $('#askerr').textContent='The text export (.txt) is needed. An .fpqo file alone cannot be read by this app.';
+  $('#askerr').textContent='Matching the export with the raw data…';await new Promise(r=>setTimeout(r,50));
+  try{const b=new Uint8Array(await f.arrayBuffer()),text=new TextDecoder(b[0]===255||b[1]===0?'utf-16le':'utf-8').decode(b);
+    const g=target.g,parts=[];for(const n of Object.keys(g).filter(n=>n.endsWith('DAT')).sort())parts.push(await g[n]());
+    const r=learn(await g['TRD.IDX'](),parts,await g['SETUP.BIN'](),text);register(r.sig,r.map);keep();const sig=r.sig;
+    $('#ask').hidden=true;await open2();
+    msg('Learned '+target.name+': '+r.got+' values matched'+(r.miss.length?', not matched: '+r.miss.slice(0,8).join(', ')+(r.miss.length>8?' and '+(r.miss.length-8)+' more':''):'')+'. Use "Save learned types" to keep a copy.');
+    await share(sig);
+  }catch(err){$('#askerr').textContent='Could not learn: '+err.message}};
+$('#teachany').onclick=()=>{const e=$('[data-c].on');if(!e)return;const m=M.find(m=>m.name===S[e.dataset.c].name);if(m)ask({m,why:'check or correct its values'})};
+$('#ls').onclick=()=>save(JSON.stringify(LEARNED),'fluke434_learned_types.json','application/json');
+$('#ll').onchange=async e=>{try{const o=JSON.parse(await e.target.files[0].text());for(const k in o)register(k,o[k]);keep();msg(Object.keys(o).length+' learned types loaded.')}catch(err){msg('That is not a learned types file.')}e.target.value=''};
+// types shared by everyone: a learned-types file placed beside the page on the web host
+if(location.protocol.startsWith('http'))fetch('fluke434_learned_types.json',{cache:'no-store'}).then(r=>r.ok?r.json():{}).then(o=>{for(const k in o)if(!LEARNED[k])register(k,o[k])}).catch(()=>{});
+// publish: download the learned types and open the repository's upload page (the person commits there, no token)
+function repoUrl(){const typed=$('#repo').value.trim().replace(/\.git$|\/+$/g,'');if(typed)return /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+$/.test(typed)?typed:null;
+  const m=location.hostname.match(/^([\w-]+)\.github\.io$/);return m?'https://github.com/'+m[1]+'/'+(location.pathname.split('/').filter(p=>p&&!p.endsWith('.html'))[0]||location.hostname):null}
+try{$('#repo').value=localStorage.getItem('fluke434repo')||''}catch(e){}
+$('#pub').onclick=()=>{if(!Object.keys(LEARNED).length)return msg('Nothing has been learned yet, so there is nothing to publish.');
+  const url=repoUrl();if(!url){$('#repobox').hidden=false;$('#repo').focus();return msg('Type your GitHub repository address, then press Publish to GitHub again.')}
+  try{if($('#repo').value.trim())localStorage.setItem('fluke434repo',url)}catch(e){}
+  save(JSON.stringify(LEARNED),'fluke434_learned_types.json','application/json');window.open(url+'/upload/main','_blank','noopener');
+  msg('Drag the downloaded fluke434_learned_types.json onto the GitHub page and press "Commit changes". If the file name has "(1)" in it, rename it first.')};
+// online sharing: what is learned is sent to the person's own server and fetched by everyone
+const ls=k=>{try{return localStorage.getItem(k)||''}catch(e){return''}},put=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}};
+let SERVER=ls('fluke434server');
+const take=o=>{for(const k in o)register(k,o[k]);keep()};
+async function pull(){if(!SERVER)return;try{const r=await fetch(SERVER,{cache:'no-store'});if(r.ok)take(await r.json())}catch(e){}}
+async function share(sig){if(!SERVER)return;const pw=$('#pw').value||ls('fluke434pw');
+  if(!pw)return msg('Learned here, but not shared: type the team password under Online sharing, then press Share now.');
+  const data=sig?{[sig]:LEARNED[sig]}:LEARNED;
+  try{const r=await fetch(SERVER,{method:'POST',headers:{'Content-Type':'application/json','X-Password':pw},body:JSON.stringify(data)});
+    if(!r.ok)throw Error((await r.json()).error||r.status);put('fluke434pw',pw);msg('Learned and shared online. Others get it when they open the app.')}
+  catch(e){msg('Learned here, but sharing failed: '+e.message)}}
+$('#server').value=SERVER;
+$('#server').onchange=e=>{SERVER=e.target.value.trim();put('fluke434server',SERVER);pull()};
+$('#sharenow').onclick=()=>SERVER?share():msg('Type the server address first.');
+(async()=>{if(location.protocol.startsWith('http'))try{const r=await fetch('fluke434_server.txt',{cache:'no-store'});if(r.ok){const u=(await r.text()).trim();if(u.startsWith('https://')){SERVER=u;$('#server').value=u}}}catch(e){}pull()})();
 </script>
