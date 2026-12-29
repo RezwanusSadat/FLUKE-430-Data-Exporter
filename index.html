@@ -32,6 +32,7 @@ body{animation:none;background:#171d24}#splash{background:linear-gradient(#1d252
 .nav{grid-column:1/-1;display:flex;gap:10px;flex-wrap:wrap}.nav button{font:600 14px inherit;padding:9px 18px;border-radius:6px;border:2px solid #ffc20e;background:#fff;color:#23282d;cursor:pointer}.nav #back{background:#ffc20e;width:auto;margin:0}
 #warn{background:#fff4d1;color:#23282d;border-left:6px solid #e07b00;border-radius:8px;padding:10px 16px;margin-bottom:14px;max-height:180px;overflow:auto}#warn ul{margin:6px 0 0;padding-left:20px;max-height:none;list-style:disc}#warn li{display:list-item;background:none;padding:0;margin:0;border:0;box-shadow:none}
 #zone{display:block;position:relative;border:2px dashed #8a949d;border-radius:8px;padding:28px 16px;text-align:center;cursor:pointer}#zone.over{background:#fff1bf;border-color:#23282d}#zone input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%}
+#files input[type=datetime-local]{font:13px inherit;padding:3px}
 </style>
 <div id="splash"><canvas id="scope"></canvas><h2>Fluke 434 II Data Studio</h2><p>Three phases in, a clean report out</p><button id="go">Start</button></div>
 <header><a href="https://www.ben-sol.net/" target="_blank" rel="noopener">Benchmark Solutions</a><h1>Fluke 434 II trend exporter</h1><p>SD card data to Excel and PDF, processed on this computer</p></header>
@@ -39,8 +40,8 @@ body{animation:none;background:#171d24}#splash{background:linear-gradient(#1d252
 <p id="msg" role="status">Choose the folder or zip that contains FLUKE/DATA.</p><p id="skip"></p>
 <div id="ask" role="dialog" aria-modal="true" aria-labelledby="askwhy" hidden><div><p id="askwhy"></p><div id="choice"><button id="teach">Now</button><button id="later">Not now</button></div><div id="upload" hidden><label id="zone">Drag and drop the export here, or click to choose<input type="file" id="exp" accept=".txt,.fpqo" multiple></label><p class="h">Power Log export with All parameters and Max, Avg, Min, saved as text.</p><button id="skipup">Not now</button></div><p id="askerr" role="status"></p></div></div>
 <div id="warn" role="alert" hidden></div>
-<div id="step1" hidden><p><button id="fa">Select all</button> <button id="fn">Clear</button> <button type="button" class="another">Upload another folder or zip</button></p><div class="tw"><table><thead><tr><th></th><th>Measurement</th><th>Date</th><th>Time</th><th>Records</th></tr></thead><tbody id="files"></tbody></table></div><button id="next"></button></div>
-<div id="out" hidden><nav class="nav"><button type="button" id="back">← Change selected files</button><button type="button" class="another">Upload another folder or zip</button></nav><div id="sel"><b>Parameters</b> <button id="all">All</button><button id="none">None</button><div id="cats"></div><b>Series</b> <label><input type="checkbox" name="ser" value="hi" >Max</label><label><input type="checkbox" name="ser" value="v" checked>Avg</label><label><input type="checkbox" name="ser" value="lo" >Min</label> <label><input type="checkbox" id="gr">Include graphs in Excel and PDF</label></div><aside><ul id="list"></ul><div class="act"><button id="xl">Download Excel</button><button id="pd">Download PDF report</button></div></aside>
+<div id="step1" hidden><p><button id="fa">Select all</button> <button id="fn">Clear</button> <button type="button" class="another">Upload another folder or zip</button></p><div class="tw"><table><thead><tr><th></th><th>Measurement</th><th>From</th><th>To</th><th>Records</th></tr></thead><tbody id="files"></tbody></table></div><button id="next"></button></div>
+<div id="out" hidden><nav class="nav"><button type="button" id="back">← Change selected files</button><button type="button" class="another">Upload another folder or zip</button></nav><div id="sel"><b>Parameters</b> <button id="all">All</button><button id="none">None</button><div id="cats"></div><b>Series</b> <label><input type="checkbox" name="ser" value="hi" >Max</label><label><input type="checkbox" name="ser" value="v" checked>Avg</label><label><input type="checkbox" name="ser" value="lo" >Min</label> <label><input type="checkbox" id="gr">Include graphs in Excel</label></div><aside><ul id="list"></ul><div class="act"><button id="xl">Download Excel</button><button id="pd">Download PDF report</button></div></aside>
 <section><h3 id="vt"></h3><div id="kpi"></div><div id="graphs"></div></section></div></main>
 <script>/*!
 
@@ -632,15 +633,17 @@ function decode(idx,parts,setup,maxRows=20000,skip=0){
     else if(c.a){a=c.b==='u'?vg:c.a;z=off[c.b]}else{if(k===null)return null;a=k/1000/(/L[123] \(/.test(c.name)?3:1)}
     return+(x*a+z).toFixed(3)});
   // very long recordings are grouped so the browser can hold them
-  const rows=[],size=Math.ceil(n/maxRows);
-  for(let r=0;r<n;r+=size){const end=Math.min(n,r+size),row={t:new Date(times[r]),lo:get(r,0),hi:get(r,1),v:get(r,2)};
+  let r0=0,r1=n;const w=decode.range;if(w){while(r0<n&&times[r0]<w[0])r0++;while(r1>r0&&times[r1-1]>w[1])r1--}
+  if(r1<=r0)throw Error('no data in the selected time');
+  const rows=[],size=Math.ceil((r1-r0)/maxRows);
+  for(let r=r0;r<r1;r+=size){const end=Math.min(r1,r+size),row={t:new Date(times[r]),lo:get(r,0),hi:get(r,1),v:get(r,2)};
     if(size>1){const cnt=row.v.map(x=>x===null?0:1),sum=row.v.map(x=>x||0),mix=(f,a,b)=>a===null?b:b===null?a:f(a,b);
       for(let q=r+1;q<end;q++){const lo=get(q,0),hi=get(q,1),v=get(q,2);for(let j=0;j<v.length;j++){row.lo[j]=mix(Math.min,row.lo[j],lo[j]);row.hi[j]=mix(Math.max,row.hi[j],hi[j]);if(v[j]!==null){sum[j]+=v[j];cnt[j]++}}}
       row.v=sum.map((x,j)=>cnt[j]?+(x/cnt[j]).toFixed(3):null)}
     rows.push(row)}
   if(partial&&!plausible(rows)&&skip<REF.length){try{return decode(idx,parts,setup,maxRows,skip+1)}catch(e){}}
   if(partial&&!plausible(rows))throw Error('new recording type ('+L+' values per record), send one Power Log export of it');
-  return{rows,fresh:!LEARNED[sig]&&(partial||!KNOWN.has(hash(sig))),partial,records:n,step:rows.length>1?(times[Math.min(size,n-1)]-times[0])/1000:0,start:new Date(times[0]),end:new Date(times[n-1])};
+  return{rows,fresh:!LEARNED[sig]&&(partial||!KNOWN.has(hash(sig))),partial,records:r1-r0,step:(rows.length>1?times[Math.min(r0+size,r1-1)]-times[r0]:(times[1]-times[0])*size||0)/1000,start:new Date(times[r0]),end:new Date(times[r1-1])};
 }
 const EVT={10:'Interruption',11:'Interruption (detail)',14:'Rapid voltage change',15:'Rapid voltage change (detail)'};
 function events(parts,setup){
@@ -656,7 +659,10 @@ if(typeof module!=='undefined')module.exports={signature,learn,register,MAPS,dec
 <script>const $=s=>document.querySelector(s);let S=[];
 const msg=t=>$('#msg').textContent=t;
 const p2=n=>String(n).padStart(2,'0'),day=d=>p2(d.getUTCDate())+'-'+p2(d.getUTCMonth()+1)+'-'+d.getUTCFullYear(),tm=d=>d.toISOString().slice(11,19);
-let M=[];
+let M=[];const iso=d=>d.toISOString().slice(0,19);
+function chosen(i){const m=M[i],a=$(`[data-from="${i}"]`).value,b=$(`[data-to="${i}"]`).value;
+  if((!a||a.slice(0,19)===iso(m.start))&&(!b||b.slice(0,19)===iso(m.end)))return null;
+  return[a?Date.parse(a+'Z'):-Infinity,b?Date.parse(b+'Z')+999:Infinity]}
 async function load(files){
   msg('Reading the file list…');const map={};M=[];S=[];$('#out').hidden=true;$('#skip').textContent='';
   const add=(path,get)=>{const m=path.match(/(DAT\d{5})\/(?:TREND\/(?=TRD)|EVENTS\/(?=EVT\d)|(?=SETUP))(TRD\.IDX|TRD\d{5}\.DAT|SETUP\.BIN|EVT\d{5}\.BIN)$/i);if(!m)return;
@@ -672,15 +678,15 @@ async function load(files){
   M.sort((a,b)=>a.start-b.start);const seen={};M.forEach(m=>{const c=seen[m.name]=(seen[m.name]||0)+1;if(c>1)m.name+=" ("+c+")"});
   $('#drop').classList.toggle('small',!!M.length);$('#step1').hidden=!M.length;
   msg(M.length?'Step 1 of 2: '+M.length+' measurements found. Tick the ones you want to work with.':'No trend data found. Select the SD card folder, or a zip of it, that contains FLUKE/DATA.');
-  $('#files').innerHTML=M.map((m,i)=>`<tr><td><input type="checkbox" value="${i}" name="file" aria-label="${m.name}"></td><td><b>${m.name}</b></td><td>${day(m.start)}</td><td>${tm(m.start)} to ${tm(m.end)}</td><td>${m.n}</td></tr>`).join('');
+  $('#files').innerHTML=M.map((m,i)=>`<tr><td><input type="checkbox" value="${i}" name="file" aria-label="${m.name}"></td><td><b>${m.name}</b></td><td><input type="datetime-local" step="1" data-from="${i}" value="${iso(m.start)}" aria-label="from"></td><td><input type="datetime-local" step="1" data-to="${i}" value="${iso(m.end)}" aria-label="to"></td><td>${m.n}</td></tr>`).join('');
   count();
 }
 const count=()=>{const n=on('[name=file]').length;$('#next').textContent=n?`Continue with ${n} selected`:'Select measurements to continue';$('#next').disabled=!n};
 async function open2(){const ids=on('[name=file]'),todo=[];$('#next').disabled=true;S=[];const skip=[];
   for(const [k,i] of ids.entries()){const m=M[i];msg(`Reading ${k+1} of ${ids.length}: ${m.name}…`);
-    try{const g=m.g,parts=[];for(const n of Object.keys(g).filter(n=>n.endsWith('DAT')).sort())parts.push(await g[n]());
+    try{decode.range=chosen(i);const g=m.g,parts=[];for(const n of Object.keys(g).filter(n=>n.endsWith('DAT')).sort())parts.push(await g[n]());
       const st=await g['SETUP.BIN'](),ev=[];for(const n of Object.keys(g).filter(n=>n.startsWith('EVT')).sort())ev.push(await g[n]());
-      S.push({name:m.name,label:'',events:events(ev,st),...decode(await g['TRD.IDX'](),parts,st)})}
+      const w=decode.range;S.push({name:m.name,label:'',events:events(ev,st).filter(e=>!w||e.t>=w[0]&&e.t<=w[1]),...decode(await g['TRD.IDX'](),parts,st)})}
     catch(e){skip.push(m.name+': '+e.message);if(/new recording type/.test(e.message))todo.push({m,why:'this type cannot be read at all yet'})}
     if(S.length&&S[S.length-1].name===m.name&&S[S.length-1].fresh)todo.push({m,why:'new recording type, so some values may be missing or wrong'});
     await new Promise(r=>setTimeout(r))}
@@ -715,7 +721,7 @@ const P=COLS.findIndex(c=>c.name.startsWith('Active Power Total'));
 const on=q=>[...document.querySelectorAll(q+':checked')].map(e=>e.value);
 const cols=()=>{const k=on('[name=cat]');return COLS.map((c,j)=>j).filter(j=>k.includes(COLS[j].cat))};
 const SER={hi:'Max',v:'Avg',lo:'Min'},sers=()=>on('[name=ser]');
-function chips(){const cats=[...new Set(COLS.filter(c=>S.some(s=>s.rows.length)).map(c=>c.cat))];$('#cats').innerHTML=cats.map(k=>{const has=S.some(s=>COLS.some((c,j)=>c.cat===k&&stat(s,j)));return`<label><input type="checkbox" name="cat" value="${k}" ${has?(/harm|K-f/i.test(k)?'':'checked'):'disabled'}>${k}</label>`}).join('')}
+function chips(){const cats=[...new Set(COLS.filter(c=>S.some(s=>s.rows.length)).map(c=>c.cat))];$('#cats').innerHTML=cats.map(k=>{const has=S.some(s=>COLS.some((c,j)=>c.cat===k&&stat(s,j)));return`<label><input type="checkbox" name="cat" value="${k}" ${has?'checked':'disabled'}>${k}</label>`}).join('')}
 const kwh=s=>{const a=stat(s,P);return a?+(a[1]*s.rows.filter(r=>r.v[P]!==null).length*s.step/3600).toFixed(3):''};
 const CLR={hi:'#d40000',lo:'#008000',v:'#000',b:'#1f4fd8',o:'#e07b00',p:'#800080',g:'#777'};
 const ix=n=>COLS.findIndex(c=>c.name.startsWith(n));
@@ -723,13 +729,15 @@ const ser=(s,j,k,color)=>({d:s.rows.map(r=>r[k][j]),color});
 function sheet(title,h,legend){const cv=document.createElement('canvas');cv.width=1200;cv.height=h;const x=cv.getContext('2d');
   x.fillStyle='#fff';x.fillRect(0,0,1200,h);x.fillStyle='#000';x.font='bold 18px Arial';x.fillText(title,80,24);x.font='13px Arial';
   let lx=1110;[...legend].reverse().forEach(([t,c])=>{lx-=x.measureText(t).width+34;x.fillStyle=c;x.fillRect(lx,15,16,5);x.fillStyle='#000';x.fillText(t,lx+22,22)});return{cv,x}}
-const range=L=>{const a=L.flatMap(q=>q.d).filter(v=>v!==null);if(!a.length)return null;let lo=Math.min(...a),hi=Math.max(...a);const p=(hi-lo)*.08||1;return[lo-p,hi+p]};
+const range=L=>{const a=L.flatMap(q=>q.d).filter(v=>v!==null);if(!a.length)return null;let lo=Math.min(...a),hi=Math.max(...a);const p=(hi-lo)*.08||1;return[lo>=0?Math.max(0,lo-p):lo-p,hi+p]};
+const stamp=(s,t)=>s.end-s.start>864e5?day(t).slice(0,5)+' '+tm(t).slice(0,5):tm(t);
 function panel(x,s,y,h,label,left,right,rlabel){const A=range(left),B=right&&range(right);if(!A&&!B)return;
   const n=s.rows.length,X=i=>80+i*1040/n,Y=(v,R)=>y+h-(v-R[0])/(R[1]-R[0])*h,fx=(v,R)=>v.toFixed(R[1]-R[0]<1?3:R[1]-R[0]<8?2:R[1]-R[0]<60?1:0);
   x.lineWidth=1;x.strokeStyle='#999';x.setLineDash([4,4]);x.font='12px Arial';x.fillStyle='#000';
   for(let i=0;i<=4;i++){const yy=y+h-h*i/4;x.beginPath();x.moveTo(80,yy);x.lineTo(1120,yy);x.stroke();
     if(A)x.fillText(fx(A[0]+(A[1]-A[0])*i/4,A),36,yy+4);if(B)x.fillText(fx(B[0]+(B[1]-B[0])*i/4,B),1126,yy+4)}
-  for(let i=0;i<=8;i++){const xx=80+1040*i/8;x.beginPath();x.moveTo(xx,y);x.lineTo(xx,y+h);x.stroke();x.fillText(tm(s.rows[Math.min(n-1,Math.round(n*i/8))].t),xx-26,y+h+15)}
+  for(let i=0;i<=8;i++){const xx=80+1040*i/8;x.beginPath();x.moveTo(xx,y);x.lineTo(xx,y+h);x.stroke();x.fillText(stamp(s,s.rows[Math.min(n-1,Math.round(n*i/8))].t),xx-26,y+h+15)}
+  x.textAlign='center';x.fillText(s.end-s.start>864e5?'Date and time (dd-mm hh:mm)':'Time (hh:mm:ss), '+day(s.start),600,y+h+29);x.textAlign='left';
   x.setLineDash([]);x.strokeStyle='#000';x.strokeRect(80,y,1040,h);
   [[left,A],[right||[],B]].forEach(([L,R])=>{if(!R)return;L.forEach(q=>{x.strokeStyle=q.color;x.beginPath();let pen=false;
     q.d.forEach((v,i)=>{if(v===null){pen=false;return}pen?x.lineTo(X(i),Y(v,R)):x.moveTo(X(i),Y(v,R));x.lineTo(X(i+1),Y(v,R));pen=true});x.stroke()})});
@@ -740,6 +748,8 @@ function charts(s){const out=[],sel=cols(),sr=sers(),push=c=>out.push({u:c.toDat
   const P=ix('Active Power Total'),F=ix('Power Factor Total');
   if(has(P)&&has(F)){const c=sheet('Active power and power factor',460,[['Active power (kW)',CLR.b],['Power factor',CLR.o]]);
     panel(c.x,s,45,380,'Active power (kW)',[ser(s,P,'v',CLR.b)],[ser(s,F,'v',CLR.o)],'Power factor');push(c.cv)}
+  if(has(P)){let sum=0;const cum=s.rows.map(r=>r.v[P]===null?null:+(sum+=r.v[P]*s.step/3600).toFixed(4));
+    const c=sheet(`Cumulative active energy: ${sum.toFixed(2)} kWh from ${stamp(s,s.start)} to ${stamp(s,s.end)}`,460,[['Energy (kWh)',CLR.lo]]);panel(c.x,s,45,370,'Cumulative energy (kWh)',[{d:cum,color:CLR.lo}]);push(c.cv)}
   const names={hi:'Max',v:'Avg',lo:'Min'},leg=sr.map(k=>[names[k],CLR[k]]);
   const stack=(title,legend,list)=>{if(!list.length)return;const c=sheet(title,45+list.length*165,legend);list.forEach((p,i)=>panel(c.x,s,45+i*165,130,...p));push(c.cv)};
   const groups=[...new Set(sel.filter(has).map(j=>COLS[j].g))];
@@ -751,12 +761,19 @@ function charts(s){const out=[],sel=cols(),sr=sers(),push=c=>out.push({u:c.toDat
   if(sel.includes(P)&&has(P)){const e=(j,color)=>({d:s.rows.map(r=>r.v[j]===null?null:r.v[j]*s.step/3.6),color});
     stack('Energy per interval',[['Active (Wh)',CLR.hi],['Apparent (VAh)',CLR.lo]],['L1','L2','L3','A','B','C','AB','BC','CA','Total'].filter(p=>{const j=ix('Active Power '+p+' (');return j>=0&&has(j)}).map(p=>[p,[e(ix('Active Power '+p+' ('),CLR.hi),e(ix('Apparent Power '+p+' ('),CLR.lo)]]))}
   for(const t of ['V','A']){const H=sel.filter(j=>COLS[j].name.startsWith(t+' Harmonic')&&has(j));if(!H.length)continue;
-    const ph=[...new Set(H.map(j=>COLS[j].name.split(' ')[3]))],c=sheet((t==='V'?'Voltage':'Current')+' harmonics (% of fundamental)',60+ph.length*140,[['Avg',CLR.b],['Max',CLR.hi]]),x=c.x;
-    ph.forEach((p,i)=>{const bars=[['THD',ix('THD '+t+' '+p+' ')],...H.filter(j=>COLS[j].name.split(' ')[3]===p&&has(j)&&+COLS[j].name.split(' ')[2]>=1&&+COLS[j].name.split(' ')[2]<=9).sort((a,b)=>COLS[a].name.split(' ')[2]-COLS[b].name.split(' ')[2]).map(j=>[COLS[j].name.split(' ')[2],j])].map(([l,j])=>[l,j>=0&&has(j)]);
-      const y=45+i*140,top=Math.max(1,...bars.filter(q=>q[1]&&q[0]!=='1').map(q=>q[1][1]))*1.6,step=1040/bars.length,bw=Math.min(70,step*.45);x.strokeStyle='#000';x.lineWidth=1;x.strokeRect(80,y,1040,105);x.fillStyle='#000';x.fillText(p,30,y+55);x.fillText(top.toFixed(1),36,y+10);x.fillText('0',60,y+105);
-      bars.forEach(([l,a],n)=>{const bx=80+n*step+(step-bw)/2-14;x.fillStyle='#000';x.textAlign='center';x.fillText(l,bx+bw/2,y+120);x.textAlign='left';if(!a)return;const hy=v=>y+105-Math.min(v,top)/top*105;
-        x.fillStyle=CLR.b;x.fillRect(bx,hy(a[1]),bw,y+105-hy(a[1]));x.fillText(a[1].toFixed(2),bx+bw+4,y+100);
-        const m=Math.max(y+9,hy(a[2]));x.fillStyle=CLR.hi;x.beginPath();x.moveTo(bx+bw/2,m);x.lineTo(bx+bw/2-6,m-9);x.lineTo(bx+bw/2+6,m-9);x.fill();if(a[2]>top)x.fillText(a[2].toFixed(1),bx+bw/2+9,m)})});push(c.cv)}
+    const ord=j=>+COLS[j].name.split(' ')[2],ph=[...new Set(H.map(j=>COLS[j].name.split(' ')[3]))];
+    const orders=[...new Set(H.map(ord))].filter(o=>o>=3&&o<=9&&o%2).sort((a,b)=>a-b),labels=['THD',...orders],fill=t==='V'?'#0000ff':'#ff0000';
+    const c=sheet((t==='V'?'Voltage':'Current')+' harmonics',75+ph.length*150,[['Average',fill],['Max \u25b2',CLR.hi],['Min \u25bc',CLR.lo]]),x=c.x,step=1040/labels.length,bw=Math.min(100,step*.5);
+    ph.forEach((p,i)=>{const bars=labels.map(o=>{const j=o==='THD'?ix('THD '+t+' '+p+' '):H.find(j=>ord(j)===o&&COLS[j].name.split(' ')[3]===p);return j>=0&&j!==undefined&&has(j)});
+      const y=45+i*150,top=Math.max(.5,...bars.map((a,n)=>a&&labels[n]!==1?a[2]:0))*1.1,hy=v=>y+120-Math.min(top,Math.max(0,v))/top*120;
+      x.font='12px Arial';x.lineWidth=1;x.strokeStyle='#999';x.setLineDash([4,4]);
+      for(let g=0;g<=4;g++){const v=top*g/4;x.beginPath();x.moveTo(80,hy(v));x.lineTo(1120,hy(v));x.stroke();x.fillStyle='#000';x.fillText(v.toFixed(1),42,hy(v)+4)}
+      x.setLineDash([]);x.strokeStyle='#000';x.strokeRect(80,y,1040,120);
+      x.save();x.translate(20,y+60);x.rotate(-Math.PI/2);x.textAlign='center';x.fillText('%H1 '+p+' (%)',0,0);x.restore();
+      bars.forEach((a,n)=>{const cx=80+step*(n+.5);x.textAlign='center';x.fillStyle='#000';x.fillText(labels[n],cx,y+134);if(!a)return;
+        x.fillStyle=fill;x.fillRect(cx-bw/2,hy(a[1]),bw,y+120-hy(a[1]));x.strokeRect(cx-bw/2,hy(a[1]),bw,y+120-hy(a[1]));x.textAlign='left';x.fillStyle='#000';x.fillText(a[1].toFixed(2),cx+bw/2+5,y+112);
+        [[a[2],-1,CLR.hi],[a[0],1,CLR.lo]].forEach(([v,d,col])=>{const m=hy(v);x.fillStyle=col;x.beginPath();x.moveTo(cx,m+d*8);x.lineTo(cx-5,m);x.lineTo(cx+5,m);x.fill()})});x.textAlign='left'});
+    x.textAlign='center';x.fillStyle='#000';x.fillText('Harmonic order',600,75+ph.length*150-8);x.textAlign='left';push(c.cv)}
   return out}
 function save(data,name,type){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data],{type}));a.download=name;a.click()}
 const sn=s=>{const x=v=>v.replace(/[*?:\\/\[\]<>']/g,'-'),n=x(s.name).slice(0,20),l=x(s.label).slice(0,Math.max(0,21-n.length));return l?l+' - '+n:n};
@@ -793,7 +810,7 @@ function pdf(){const list=picked(),sel=cols();if(!list.length||!sel.length||!ser
     if(s.events.length){const head=()=>{d.addPage();band(title(s)+' - events');d.setFont('helvetica','bold');['Date and time','Type','Phase','Duration (s)','Value'].forEach((t,i)=>d.text(t,[14,70,160,190,235][i],32));d.setFont('helvetica','normal');return 38};let ey=head();
       s.events.slice(0,600).forEach(e=>{if(ey>200)ey=head();[day(e.t)+' '+tm(e.t),e.type,e.phase,String(e.dur),String(e.value)].forEach((t,i)=>d.text(t,[14,70,160,190,235][i],ey));ey+=4.6});
       if(s.events.length>600)d.text('First 600 of '+s.events.length+' events. The Excel file has all of them.',14,206)}
-    if($('#gr').checked)charts(s).forEach(c=>{d.addPage();band(title(s));const k=Math.min(269/c.w,172/c.h);d.addImage(c.u,'PNG',(297-c.w*k)/2,28,c.w*k,c.h*k,undefined,'FAST')})});
+    charts(s).forEach(c=>{d.addPage();band(title(s));const k=Math.min(269/c.w,172/c.h);d.addImage(c.u,'PNG',(297-c.w*k)/2,28,c.w*k,c.h*k,undefined,'FAST')})});
   d.save('Fluke_434_report.pdf');msg('PDF saved.')}
 $('#dir').onchange=e=>load([...e.target.files]);$('#zip').onchange=e=>load([...e.target.files]);
 $('#xl').onclick=()=>excel().catch(e=>msg('Excel failed: '+e.message));$('#pd').onclick=()=>{try{pdf()}catch(e){msg('PDF failed: '+e.message)}};
@@ -839,7 +856,7 @@ async function teachFrom(files){if(busy)return;
   busy=true;$('#askerr').textContent='Matching the export with the raw data…';await new Promise(r=>setTimeout(r,50));
   try{const b=new Uint8Array(await f.arrayBuffer()),text=new TextDecoder(b[0]===255||b[1]===0?'utf-16le':'utf-8').decode(b);
     const g=target.g,parts=[];for(const n of Object.keys(g).filter(n=>n.endsWith('DAT')).sort())parts.push(await g[n]());
-    const r=learn(await g['TRD.IDX'](),parts,await g['SETUP.BIN'](),text);register(r.sig,r.map);keep();
+    decode.range=null;const r=learn(await g['TRD.IDX'](),parts,await g['SETUP.BIN'](),text);register(r.sig,r.map);keep();
     const note='Learned '+target.name+': '+r.got+' values matched'+(r.miss.length?', '+r.miss.length+' not matched':'')+'. '+await share(r.sig,r.got>=(r.got+r.miss.length)*.9);
     $('#ask').hidden=true;document.querySelectorAll('[data-l]').forEach(e=>NAMES[S[e.dataset.l].name]=e.value);await open2();msg(note);
   }catch(err){$('#askerr').textContent='Not accepted: '+err.message+'. Please upload the Power Log text export of '+target.name+'.'}
