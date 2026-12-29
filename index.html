@@ -783,9 +783,11 @@ async function excel(){const list=picked(),sel=cols(),sr=sers(),gr=$('#gr').chec
   sum.addRow(['Measurement','Equipment','Date','Start','End','Parameter','Min','Average','Max','Energy (kWh)']).font={bold:true};
   for(const s of list){
     const ws=wb.addWorksheet(sn(s),{views:[{state:'frozen',ySplit:1,xSplit:2}]});
-    ws.addRow(['Date','Time',...sel.flatMap(j=>sr.map(k=>COLS[j].name+' '+SER[k]))]).font={bold:true};
-    s.rows.forEach(r=>ws.addRow([day(r.t),tm(r.t),...sel.flatMap(j=>sr.map(k=>r[k][j]))]));ws.columns.forEach(c=>c.width=16);dress(ws);
-    sel.forEach((j,n)=>{const a=stat(s,j);if(!a)return;
+    // each sheet keeps only what this measurement actually recorded
+    const mine=sel.filter(j=>sr.some(k=>s.rows.some(r=>r[k][j]!==null)));
+    ws.addRow(['Date','Time',...mine.flatMap(j=>sr.map(k=>COLS[j].name+' '+SER[k]))]).font={bold:true};
+    s.rows.forEach(r=>ws.addRow([day(r.t),tm(r.t),...mine.flatMap(j=>sr.map(k=>r[k][j]))]));ws.columns.forEach(c=>c.width=16);dress(ws);
+    mine.forEach((j,n)=>{const a=stat(s,j);if(!a)return;
       const f=(fn,k,i)=>{const p=sr.indexOf(sr.includes(k)?k:'v');if(p<0)return a[i];const L=ws.getColumn(3+n*sr.length+p).letter;return{formula:`${fn}('${sn(s)}'!${L}2:${L}${s.rows.length+1})`,result:a[i]}};
       sum.addRow([s.name,s.label,day(s.start),tm(s.start),tm(s.end),COLS[j].name,f('MIN','lo',0),f('AVERAGE','v',1),f('MAX','hi',2),j===P?kwh(s):null])});
     if(gr){const g=wb.addWorksheet(sn(s)+' graphs');g.getCell('A1').value=title(s);
@@ -868,4 +870,6 @@ async function share(sig,good){if(!good)return'Saved on this computer only, beca
 const another=()=>{S=[];M=[];for(const k in NAMES)delete NAMES[k];$('#graphs').innerHTML='';$('#files').innerHTML='';$('#skip').textContent='';['#out','#step1','#warn','#ask'].forEach(q=>$(q).hidden=true);
   $('#drop').hidden=false;$('#drop').classList.remove('small');$('#dir').value=$('#zip').value='';msg('Choose the folder or zip that contains FLUKE/DATA.')};
 document.querySelectorAll('.another').forEach(b=>b.onclick=another);
+// test mode (address ending in ?test): treat every recording as new, to check the teach-and-share flow
+if(location.search==='?test'){KNOWN.clear();msg('TEST MODE: every recording is treated as new.')}
 </script>
